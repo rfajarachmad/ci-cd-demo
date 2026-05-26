@@ -1,0 +1,198 @@
+name: Release Pipeline
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  # Allow manual trigger for demo purposes (no tag needed)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.2.0)"
+        required: false
+        default: "0.1.0"
+
+jobs:
+  # ─────────────────────────────────────────────
+  # Stage 1 — Build & Package
+  # ─────────────────────────────────────────────
+  build-package:
+    name: 📦 Build & Package
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Resolve release version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            VERSION="${{ github.ref_name }}"
+          else
+            VERSION="v${{ github.event.inputs.version }}"
+          fi
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "→ Releasing $VERSION"
+
+      - name: Install dependencies
+        run: |
+          echo "→ Resolving dependency tree..."
+          sleep 5
+          echo "→ Fetching 312 packages (production only)..."
+          sleep 6
+          echo "✅ Dependencies installed"
+
+      - name: Compile & bundle
+        run: |
+          echo "→ Transpiling 14 source files..."
+          sleep 6
+          echo "→ Tree-shaking unused exports..."
+          sleep 4
+          echo "→ Minifying output..."
+          sleep 5
+          echo "→ Generating source maps..."
+          sleep 3
+          echo ""
+          echo "✅ Build complete — dist/ (284 KB → 91 KB minified)"
+
+      - name: Generate changelog
+        run: |
+          echo "→ Parsing git log since last release..."
+          sleep 3
+          echo "→ Categorising commits (feat / fix / chore)..."
+          sleep 2
+          echo ""
+          echo "📝 Changelog generated:"
+          echo "   feat: add user authentication flow"
+          echo "   feat: support dark mode"
+          echo "   fix:  resolve race condition in API client"
+          echo "   chore: update dependencies"
+
+      - name: Package release artifact
+        run: |
+          echo "→ Archiving dist/ and assets..."
+          sleep 4
+          echo "✅ Release artifact ready: ci-cd-demo-${{ steps.version.outputs.value }}.tar.gz (96 KB)"
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifact
+          path: src/
+          retention-days: 3
+
+  # ─────────────────────────────────────────────
+  # Stage 2 — Deploy to Staging  (needs: build-package)
+  # ─────────────────────────────────────────────
+  deploy-staging:
+    name: 🚀 Deploy → Staging
+    runs-on: ubuntu-latest
+    needs: build-package
+    environment:
+      name: staging
+      url: https://staging.ci-cd-demo.example.com
+    steps:
+      - name: Download release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifact
+
+      - name: Deploy to staging cluster
+        run: |
+          echo "→ Connecting to staging cluster..."
+          sleep 4
+          echo "→ Uploading artifact to staging..."
+          sleep 8
+          echo "→ Updating deployment manifest..."
+          sleep 4
+          echo "→ Rolling out new pods (0/3 ready)..."
+          sleep 5
+          echo "→ Rolling out new pods (1/3 ready)..."
+          sleep 4
+          echo "→ Rolling out new pods (2/3 ready)..."
+          sleep 4
+          echo "→ Rolling out new pods (3/3 ready)..."
+          sleep 2
+          echo ""
+          echo "✅ Deployed ${{ needs.build-package.outputs.version }} to staging"
+          echo "   URL: https://staging.ci-cd-demo.example.com"
+
+      - name: Run smoke tests
+        run: |
+          echo "→ Waiting for health check endpoint..."
+          sleep 4
+          echo "→ GET /health              → 200 OK  (42 ms)"
+          sleep 2
+          echo "→ GET /api/version         → 200 OK  (38 ms)"
+          sleep 2
+          echo "→ POST /api/auth/login     → 200 OK  (91 ms)"
+          sleep 3
+          echo "→ GET /api/users/me        → 200 OK  (55 ms)"
+          sleep 2
+          echo ""
+          echo "✅ Smoke tests passed (4/4)"
+
+  # ─────────────────────────────────────────────
+  # Stage 3 — Deploy to Production  (needs: deploy-staging + approval gate)
+  #
+  # ⚠️  To enable the approval gate:
+  #     GitHub repo → Settings → Environments → "production"
+  #     → Add a Required Reviewer (yourself or a team)
+  #     The job will pause with a yellow banner until approved.
+  # ─────────────────────────────────────────────
+  deploy-production:
+    name: 🏁 Deploy → Production
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    environment:
+      name: production
+      url: https://ci-cd-demo.example.com
+    steps:
+      - name: Download release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifact
+
+      - name: Deploy to production cluster
+        run: |
+          echo "→ Connecting to production cluster..."
+          sleep 4
+          echo "→ Uploading artifact to production..."
+          sleep 8
+          echo "→ Updating deployment manifest..."
+          sleep 4
+          echo "→ Rolling out new pods — canary (5% traffic)..."
+          sleep 5
+          echo "→ Canary healthy — expanding to 50% traffic..."
+          sleep 5
+          echo "→ Metrics nominal — expanding to 100% traffic..."
+          sleep 4
+          echo ""
+          echo "✅ Deployed ${{ needs.build-package.outputs.version }} to production"
+          echo "   URL: https://ci-cd-demo.example.com"
+
+      - name: Run production health checks
+        run: |
+          echo "→ Running post-deploy health checks..."
+          sleep 3
+          echo "→ GET /health              → 200 OK  (39 ms)"
+          sleep 2
+          echo "→ Error rate (1 min):       0.00%"
+          sleep 2
+          echo "→ p99 latency (1 min):      88 ms"
+          sleep 2
+          echo ""
+          echo "✅ Production is healthy"
+
+      - name: Create GitHub Release
+        run: |
+          echo "→ Creating GitHub Release for ${{ needs.build-package.outputs.version }}..."
+          sleep 3
+          echo "✅ Release published:"
+          echo "   https://github.com/${{ github.repository }}/releases/tag/${{ needs.build-package.outputs.version }}"
